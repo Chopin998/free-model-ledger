@@ -1,5 +1,12 @@
 # Changelog / 更新日志
 
+## 0.2.0 (2026-12-05)
+
+- Added an opt-in freshness review for missing or old evidence-check dates on free routes, without reclassifying them.
+- Kept older snapshots readable and documented the date boundary with synthetic examples.
+- Added three regression tests for freshness, invalid dates, and unchanged route status.
+- 新增免费渠道证据时效提示，不把待复核等同于下架。
+
 ## 0.1.0 (2026-12-05)
 
 - Added local snapshot validation, deterministic route comparison, and plain-text and JSON reports.

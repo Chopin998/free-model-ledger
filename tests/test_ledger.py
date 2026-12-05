@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from ledger import InputError, compare, main, parse_snapshot, render
+from ledger import InputError, compare, evidence_review, main, parse_snapshot, render
 
 
 def route(model, **updates):
@@ -81,3 +81,27 @@ class LedgerTests(unittest.TestCase):
         with patch("ledger.load", side_effect=InputError("broken fixture")),                 contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(main(["old", "new"]), 2)
         self.assertIn("broken fixture", err.getvalue())
+
+    def test_flags_only_old_or_undated_free_routes(self):
+        result = evidence_review(snapshot(
+            route("stale", verified_on="2025-12-20"),
+            route("boundary", verified_on="2025-12-25"),
+            route("missing"),
+            route("paid", status="paid"),
+        ), 7)
+        self.assertEqual([(w["model_id"], w["reason"], w["age_days"])
+                          for w in result["warnings"]],
+                         [("missing", "missing_date", None), ("stale", "stale", 12)])
+
+    def test_rejects_invalid_or_unsupported_evidence_dates(self):
+        for kwargs in (dict(verified_on="2026-01-02"), dict(verified_on="20251231"),
+                       dict(verified_on="2025-12-31", status="paid", evidence=None)):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(InputError, "verified_on"):
+                snapshot(route("model", **kwargs))
+
+    def test_cli_review_does_not_reclassify_old_routes(self):
+        current = snapshot(route("model"))
+        with patch("ledger.load", side_effect=(current, current)), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["old", "new", "--max-evidence-age", "7", "--fail-on-change"]), 0)
+        self.assertIn("No changes observed.", out.getvalue())
+        self.assertIn("verification date missing", out.getvalue())

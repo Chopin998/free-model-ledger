@@ -10,11 +10,19 @@ Requires Python 3.10+; no third-party packages. From the repository root:
 
 ```shell
 python ledger.py examples/before.json examples/after.json
+python ledger.py examples/before.json examples/after.json --max-evidence-age 7
 python ledger.py examples/before.json examples/after.json --json
 python -m unittest discover -s tests -v
 ```
 
 The example reports a new route, a route not observed in the current input, a newly verified route, and a known route whose quota fell from 50 to 30 requests/day and which now requires a key. With `--fail-on-change`, the exit code is 1 for any change, including an evidence URL update; ordinary successful runs return 0 and invalid input returns 2.
+
+Use `--max-evidence-age N` to get a separate review list for free routes whose
+evidence was checked more than N days before the current snapshot date, or
+whose check date was never recorded. The boundary day is included as fresh.
+A warning does not change a route's status, the diff, or its exit code.
+
+`--max-evidence-age 7` 会单列超过七天未核实或没有核实日期的免费条目；不会把待复核条目标为下架。
 
 ## Snapshot schema / 快照格式
 
@@ -25,6 +33,8 @@ The example reports a new route, a route not observed in the current input, a ne
 - `quota`: null or `{"amount":50,"unit":"requests","per":"day"}`. Units are `requests`/`tokens`; periods are `minute`/`hour`/`day`/`month`. Null is **unknown**, not unlimited.
 - `regions`: null or a nonempty list of documented labels. Reordering regions does not create false diffs.
 - `evidence`: HTTPS model-specific documentation URL or null. Free entries require evidence and a known access type. Use public URLs only; strip credentials, session tokens, and any private identifiers before committing snapshot data.
+
+- `verified_on`: optional local record of when the evidence was checked, in YYYY-MM-DD. Requires an evidence URL and cannot follow the snapshot date. It does not mean there was an actual API call.
 
 The tool does not open evidence links, test inference, give privacy advice, or estimate model quality. It accepts one quota per route; do not convert unlike units or infer region support. A provider-only change should not be treated as an intelligence score change.
 

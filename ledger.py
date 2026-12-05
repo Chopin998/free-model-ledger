@@ -28,16 +28,23 @@ def text_field(value):
     return isinstance(value, str) and bool(value) and value == value.strip() and value.isprintable()
 
 
+def iso_day(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        result = date.fromisoformat(value)
+    except ValueError:
+        return None
+    return result if result.isoformat() == value else None
+
+
 def parse_snapshot(data, source):
     require(isinstance(data, dict), source, "expected an object")
     require(type(data.get("schema_version")) is int and data["schema_version"] == VERSION,
             source, "schema_version must be 1")
     stamp = data.get("observed_on")
-    try:
-        valid_date = isinstance(stamp, str) and date.fromisoformat(stamp).isoformat() == stamp
-    except ValueError:
-        valid_date = False
-    require(valid_date, source, "observed_on must be YYYY-MM-DD")
+    snapshot_day = iso_day(stamp)
+    require(snapshot_day is not None, source, "observed_on must be YYYY-MM-DD")
     require(isinstance(data.get("routes"), list), source, "routes must be an array")
     routes = {}
     for idx, raw in enumerate(data["routes"], 1):
@@ -73,7 +80,13 @@ def parse_snapshot(data, source):
             require(valid_url, where, "evidence must be an HTTPS URL without embedded credentials")
         require(state != "free" or (evidence is not None and access is not None),
                 where, "free routes require a source URL and an access type")
-        routes[key] = dict(status=state, access=access,
+        verified_on = raw.get("verified_on")
+        if verified_on is not None:
+            verified_day = iso_day(verified_on)
+            require(verified_day is not None, where, "verified_on must be YYYY-MM-DD or null")
+            require(verified_day <= snapshot_day, where, "verified_on cannot follow observed_on")
+            require(evidence is not None, where, "verified_on requires a source URL")
+        routes[key] = dict(status=state, access=access, verified_on=verified_on,
                            regions=sorted(set(regions)) if regions is not None else None,
                            quota=quota, evidence=evidence)
     return stamp, routes
@@ -112,6 +125,21 @@ def compare(baseline, current):
     return {"baseline": old_date, "current": new_date, "changes": result}
 
 
+def evidence_review(snapshot, max_age_days):
+    observed_on, routes = snapshot
+    end = date.fromisoformat(observed_on)
+    warnings = []
+    for (provider, model_id), route in sorted(routes.items()):
+        if route["status"] != "free":
+            continue
+        verified_on = route["verified_on"]
+        age = (end - date.fromisoformat(verified_on)).days if verified_on else None
+        if age is None or age > max_age_days:
+            warnings.append(dict(provider=provider, model_id=model_id, verified_on=verified_on,
+                                 age_days=age, reason="missing_date" if age is None else "stale"))
+    return {"as_of": observed_on, "max_age_days": max_age_days, "warnings": warnings}
+
+
 def display(value):
     if value is None:
         return "unknown"
@@ -125,7 +153,7 @@ def display(value):
 def render(report):
     lines = [f"Route comparison: {report['baseline']} -> {report['current']}"]
     if not report["changes"]:
-        return lines[0] + "\nNo changes observed."
+        lines.append("No changes observed.")
     for c in report["changes"]:
         lines.append(f"- {c['provider']} / {c['model_id']}: {c['kind'].replace('_', ' ')}")
         for field, values in c["fields"].items():
@@ -135,6 +163,15 @@ def render(report):
             lines.append(f"  {'previous ' if c['after'] is None else ''}status: {record['status']}")
         if record["evidence"]:
             lines.append(f"  {'previous ' if c['after'] is None else ''}source: {record['evidence']}")
+    if "evidence_review" in report:
+        review = report["evidence_review"]
+        lines.append(f"Evidence review (as of {review['as_of']}, max {review['max_age_days']} days):")
+        if not review["warnings"]:
+            lines.append("- No stale or missing verification dates.")
+        for item in review["warnings"]:
+            detail = ("verification date missing" if item["age_days"] is None
+                      else f"last verified {item['age_days']} days ago")
+            lines.append(f"- {item['provider']} / {item['model_id']}: {detail}")
     return "\n".join(lines)
 
 
@@ -152,9 +189,16 @@ def main(argv=None):
     parser.add_argument("current", help="path to the newer JSON snapshot")
     parser.add_argument("--json", action="store_true", help="emit the report as JSON")
     parser.add_argument("--fail-on-change", action="store_true", help="exit 1 on any change")
+    parser.add_argument("--max-evidence-age", type=int, metavar="DAYS",
+                        help="flag free routes with missing or older verification dates")
     args = parser.parse_args(argv)
+    if args.max_evidence_age is not None and args.max_evidence_age < 0:
+        parser.error("--max-evidence-age must be non-negative")
     try:
-        report = compare(load(args.baseline), load(args.current))
+        baseline, current = load(args.baseline), load(args.current)
+        report = compare(baseline, current)
+        if args.max_evidence_age is not None:
+            report["evidence_review"] = evidence_review(current, args.max_evidence_age)
     except InputError as exc:
         print(f"free-model-ledger: {exc}", file=sys.stderr)
         return 2

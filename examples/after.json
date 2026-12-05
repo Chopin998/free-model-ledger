@@ -16,7 +16,8 @@
         "Singapore",
         "Taiwan"
       ],
-      "evidence": "https://northstar.example/docs/atlas-mini"
+      "evidence": "https://northstar.example/docs/atlas-mini",
+      "verified_on": "2026-01-02"
     },
     {
       "provider": "Stardust Example",
@@ -25,7 +26,8 @@
       "access": "client-only",
       "quota": null,
       "regions": null,
-      "evidence": "https://stardust.example/docs/nova-edge"
+      "evidence": "https://stardust.example/docs/nova-edge",
+      "verified_on": "2026-01-10"
     },
     {
       "provider": "Stardust Example",
