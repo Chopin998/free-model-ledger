@@ -125,6 +125,31 @@ def compare(baseline, current):
     return {"baseline": old_date, "current": new_date, "changes": result}
 
 
+def confirmed_regressions(changes):
+    """Report only changes backed by comparable records, not missing evidence."""
+    results = []
+    for change in changes:
+        before, after = change["before"], change["after"]
+        if not before or not after or before["status"] != "free":
+            continue
+        reasons = []
+        if after["status"] in ("paid", "retired"):
+            reasons.append("no_longer_free")
+        elif after["status"] == "free":
+            if before["access"] != "client-only" and after["access"] == "client-only":
+                reasons.append("api_access_lost")
+            if before["access"] == "anonymous" and after["access"] == "key":
+                reasons.append("api_key_now_required")
+            a, b = before["quota"], after["quota"]
+            if (a and b and (a["unit"], a["per"]) == (b["unit"], b["per"])
+                    and b["amount"] < a["amount"]):
+                reasons.append("comparable_quota_reduced")
+        if reasons:
+            results.append({"provider": change["provider"], "model_id": change["model_id"],
+                            "reasons": reasons})
+    return results
+
+
 def evidence_review(snapshot, max_age_days):
     observed_on, routes = snapshot
     end = date.fromisoformat(observed_on)
@@ -163,6 +188,14 @@ def render(report):
             lines.append(f"  {'previous ' if c['after'] is None else ''}status: {record['status']}")
         if record["evidence"]:
             lines.append(f"  {'previous ' if c['after'] is None else ''}source: {record['evidence']}")
+    if "confirmed_regressions" in report:
+        lines.append("Confirmed regressions:")
+        regressions = report["confirmed_regressions"]
+        if not regressions:
+            lines.append("- None.")
+        for item in regressions:
+            reasons = ", ".join(reason.replace("_", " ") for reason in item["reasons"])
+            lines.append(f"- {item['provider']} / {item['model_id']}: {reasons}")
     if "evidence_review" in report:
         review = report["evidence_review"]
         lines.append(f"Evidence review (as of {review['as_of']}, max {review['max_age_days']} days):")
@@ -189,6 +222,8 @@ def main(argv=None):
     parser.add_argument("current", help="path to the newer JSON snapshot")
     parser.add_argument("--json", action="store_true", help="emit the report as JSON")
     parser.add_argument("--fail-on-change", action="store_true", help="exit 1 on any change")
+    parser.add_argument("--fail-on-regression", action="store_true",
+                        help="exit 1 only for confirmed free-route access or quota regressions")
     parser.add_argument("--max-evidence-age", type=int, metavar="DAYS",
                         help="flag free routes with missing or older verification dates")
     args = parser.parse_args(argv)
@@ -197,13 +232,16 @@ def main(argv=None):
     try:
         baseline, current = load(args.baseline), load(args.current)
         report = compare(baseline, current)
+        if args.fail_on_regression:
+            report["confirmed_regressions"] = confirmed_regressions(report["changes"])
         if args.max_evidence_age is not None:
             report["evidence_review"] = evidence_review(current, args.max_evidence_age)
     except InputError as exc:
         print(f"free-model-ledger: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, indent=2) if args.json else render(report))
-    return int(args.fail_on_change and bool(report["changes"]))
+    return int(bool((args.fail_on_change and report["changes"])
+                    or report.get("confirmed_regressions")))
 
 
 if __name__ == "__main__":

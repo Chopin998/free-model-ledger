@@ -1,5 +1,11 @@
 # Changelog / 更新日志
 
+## 0.3.0 (2026-12-05)
+
+- Added an opt-in regression exit gate distinguishing confirmed free-access and comparable quota loss from missing or inconclusive evidence.
+- Added three tests for mixed changes, machine-readable reasons, and non-failing missing entries.
+- 新增明确退化门槛；目录缺项、额度单位不同不触发失败。
+
 ## 0.2.0 (2026-12-05)
 
 - Added an opt-in freshness review for missing or old evidence-check dates on free routes, without reclassifying them.

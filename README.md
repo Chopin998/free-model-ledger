@@ -24,6 +24,16 @@ A warning does not change a route's status, the diff, or its exit code.
 
 `--max-evidence-age 7` 会单列超过七天未核实或没有核实日期的免费条目；不会把待复核条目标为下架。
 
+Use `--fail-on-regression` to return 1 only when a previously free route is
+confirmed paid or retired, changes from API to client-only or from anonymous
+to key-required, or its quota drops in the **same unit and period**. Missing
+entries, unverified status, and incomparable quotas are still shown in the
+diff, but do not trip the gate. With `--json`, the gate emits a separate list
+of explicit reasons. Combining both failure flags still returns 1 for any
+change; use just the regression flag to ignore informational changes.
+
+`--fail-on-regression` 仅对确认的可用性下降返回 1；未见条目或口径不同不算退化。
+
 ## Snapshot schema / 快照格式
 
 - Root: `schema_version: 1`, `observed_on` in YYYY-MM-DD, `routes` array.

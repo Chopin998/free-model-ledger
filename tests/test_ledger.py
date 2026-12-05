@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-from ledger import InputError, compare, evidence_review, main, parse_snapshot, render
+from ledger import InputError, compare, confirmed_regressions, evidence_review, main, parse_snapshot, render
 
 
 def route(model, **updates):
@@ -105,3 +105,25 @@ class LedgerTests(unittest.TestCase):
             self.assertEqual(main(["old", "new", "--max-evidence-age", "7", "--fail-on-change"]), 0)
         self.assertIn("No changes observed.", out.getvalue())
         self.assertIn("verification date missing", out.getvalue())
+
+    def test_gate_reports_only_definite_regressions(self):
+        old = snapshot(*(route(m) for m in ("key", "gone", "uncertain", "client", "paid", "units")))
+        new = snapshot(route("key", access="key", quota={"amount": 20, "unit": "requests", "per": "day"}),
+                       route("client", access="client-only", quota=None), route("uncertain", status="unverified"),
+                       route("paid", status="paid"), route("units", quota={"amount": 1, "unit": "tokens", "per": "day"}))
+        result = confirmed_regressions(compare(old, new)["changes"])
+        self.assertEqual({r["model_id"]: r["reasons"] for r in result}, {
+            "key": ["api_key_now_required", "comparable_quota_reduced"],
+            "client": ["api_access_lost"], "paid": ["no_longer_free"]})
+
+    def test_regression_flag_exits_one_and_writes_machine_readable_reasons(self):
+        args = ["old", "new", "--fail-on-regression", "--json"]
+        with patch("ledger.load", side_effect=(snapshot(route("model")), snapshot(route("model", status="retired")))), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(args), 1)
+        self.assertIn('"no_longer_free"', out.getvalue())
+
+    def test_missing_route_does_not_trip_regression_gate(self):
+        args = ["old", "new", "--fail-on-regression"]
+        with patch("ledger.load", side_effect=(snapshot(route("model")), snapshot())), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(args), 0)
+        self.assertIn("not observed", out.getvalue())
