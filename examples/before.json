@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-01-09",
+  "routes": [
+    {
+      "provider": "Northstar Example",
+      "model_id": "atlas-mini:free",
+      "status": "free",
+      "access": "anonymous",
+      "quota": {
+        "amount": 50,
+        "unit": "requests",
+        "per": "day"
+      },
+      "regions": [
+        "Taiwan",
+        "Singapore"
+      ],
+      "evidence": "https://northstar.example/docs/atlas-mini"
+    },
+    {
+      "provider": "Northstar Example",
+      "model_id": "quartz-labs",
+      "status": "free",
+      "access": "key",
+      "quota": null,
+      "regions": null,
+      "evidence": "https://northstar.example/docs/quartz"
+    },
+    {
+      "provider": "Stardust Example",
+      "model_id": "nova-edge",
+      "status": "unverified",
+      "access": null,
+      "quota": null,
+      "regions": null,
+      "evidence": null
+    }
+  ]
+}

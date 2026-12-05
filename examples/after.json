@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "observed_on": "2026-01-10",
+  "routes": [
+    {
+      "provider": "Northstar Example",
+      "model_id": "atlas-mini:free",
+      "status": "free",
+      "access": "key",
+      "quota": {
+        "amount": 30,
+        "unit": "requests",
+        "per": "day"
+      },
+      "regions": [
+        "Singapore",
+        "Taiwan"
+      ],
+      "evidence": "https://northstar.example/docs/atlas-mini"
+    },
+    {
+      "provider": "Stardust Example",
+      "model_id": "nova-edge",
+      "status": "free",
+      "access": "client-only",
+      "quota": null,
+      "regions": null,
+      "evidence": "https://stardust.example/docs/nova-edge"
+    },
+    {
+      "provider": "Stardust Example",
+      "model_id": "pulsar:free",
+      "status": "free",
+      "access": "key",
+      "quota": {
+        "amount": 10,
+        "unit": "requests",
+        "per": "hour"
+      },
+      "regions": null,
+      "evidence": "https://stardust.example/docs/pulsar"
+    }
+  ]
+}
