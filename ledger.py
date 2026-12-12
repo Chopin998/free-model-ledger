@@ -210,7 +210,7 @@ def render(report):
 
 def load(path):
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise InputError(f"{path}: {exc}") from exc
     return parse_snapshot(data, str(path))

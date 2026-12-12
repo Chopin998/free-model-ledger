@@ -1,6 +1,9 @@
 """Behavior and contract tests for the offline comparator."""
 import contextlib
 import io
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +23,23 @@ def snapshot(*routes, observed="2026-01-01"):
 
 
 class LedgerTests(unittest.TestCase):
+    def test_cli_accepts_a_utf8_bom_in_either_snapshot(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            raw = json.dumps({"schema_version": 1, "observed_on": "2026-01-01",
+                              "routes": [route("fixture", provider="演示渠道")]},
+                             ensure_ascii=False)
+            clean, bom = root / "plain.json", root / "bom.json"
+            clean.write_text(raw, encoding="utf-8")
+            bom.write_text(raw, encoding="utf-8-sig")
+            for baseline, current in ((clean, bom), (bom, clean), (bom, bom)):
+                with self.subTest(baseline=baseline.name, current=current.name):
+                    out, err = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                        code = main([str(baseline), str(current), "--json", "--fail-on-change"])
+                    self.assertEqual(code, 0, err.getvalue())
+                    self.assertEqual(json.loads(out.getvalue())["changes"], [])
+
     def test_unknown_is_not_retired_and_new_unverified_is_not_free(self):
         r = compare(snapshot(route("gone"), route("lost")),
                     snapshot(route("new", status="unverified"), route("lost", status="unverified")))

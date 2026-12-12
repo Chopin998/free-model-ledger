@@ -1,5 +1,9 @@
 # Changelog / 更新日志
 
+## Unreleased
+
+- Fixed import of UTF-8 snapshots saved with a byte-order mark (BOM). Both input files accept UTF-8 with or without a BOM; comparison and validation rules are unchanged.
+
 ## 0.3.0 (2026-12-05)
 
 - Added an opt-in regression exit gate distinguishing confirmed free-access and comparable quota loss from missing or inconclusive evidence.
